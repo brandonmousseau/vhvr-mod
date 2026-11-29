@@ -503,9 +503,7 @@ namespace ValheimVRMod.VRCore.UI
             // at a summon with grip held would also rename it, grip being the alt modifier (see CheckAltButton).
             if (zinput == "Use")
             {
-                return !LaserPointerChords.IsLaserActiveFor(VRInputSource.RightHand) &&
-                    !LocalWeaponWield.isAiming &&
-                    !IsHandBusyForInteraction(isRightHand: true, Player.m_localPlayer?.GetHoverObject()) &&
+                return CanRightHandUse() &&
                     VRInputActions.valheim_Use.GetStateDown(VRInputSource.RightHand);
             }
             if (zinput == "Map") {
@@ -568,9 +566,7 @@ namespace ValheimVRMod.VRCore.UI
             }
             if (zinput == "Use")
             {
-                return !LaserPointerChords.IsLaserActiveFor(VRInputSource.RightHand) &&
-                    !LocalWeaponWield.isAiming &&
-                    !IsHandBusyForInteraction(isRightHand: true, Player.m_localPlayer?.GetHoverObject()) &&
+                return CanRightHandUse() &&
                     VRInputActions.valheim_Use.GetState(VRInputSource.RightHand);
             }
             if (zinput == "JoyAltPlace")
@@ -597,6 +593,14 @@ namespace ValheimVRMod.VRCore.UI
                 return false;
             }
             return action.Any(x => x.GetState(VRInputSource.Any));
+        }
+
+        // Whether the right hand's Use may interact with the world at the moment.
+        private static bool CanRightHandUse()
+        {
+            return !LaserPointerChords.IsLaserActiveFor(VRInputSource.RightHand) &&
+                !LocalWeaponWield.isAiming &&
+                !IsHandBusyForInteraction(isRightHand: true, Player.m_localPlayer?.GetHoverObject());
         }
 
         // Whether the trigger of the given hand serves something else than interacting with what it points at:
@@ -1076,9 +1080,10 @@ namespace ValheimVRMod.VRCore.UI
                     {
                         action.AddOnStateDownListener(
                             (fromAction, fromSource) => {
-                                // Gated like GetButtonDown("Use"), which this stands in for.
-                                if (!LaserPointerChords.IsLaserActiveFor(VRInputSource.RightHand) &&
-                                    !LocalWeaponWield.isAiming)
+                                // Gated like GetButtonDown("Use"), which this stands in for. The gate must be the
+                                // same: Press() skips a button that GetButton() already reports as held, so this
+                                // would press precisely when GetButton() is suppressed by a check missing here.
+                                if (CanRightHandUse())
                                 {
                                     GetButtonPatchUtils.Press(buttonName);
                                 }
