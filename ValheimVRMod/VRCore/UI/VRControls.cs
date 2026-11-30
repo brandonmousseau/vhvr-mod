@@ -604,7 +604,8 @@ namespace ValheimVRMod.VRCore.UI
         }
 
         // Whether the trigger of the given hand serves something else than interacting with what it points at:
-        // - a hand holding a magic weapon casts with it;
+        // - a hand holding a magic weapon casts with it, when held in one hand without AllowSimpleMagicAttack only
+        //   while the grip is held too (see MagicStaffUtils.IsCastTriggerHeld);
         // - a bare hand or claws with the grip held punches, hitting even non-enemies (see FistCollision). Only
         //   naming a portal and editing a sign are kept from it, since this is how a fist renames a pet (grip being
         //   the alt modifier, see CheckAltButton) and the left hand never sends the alt modifier anyway.
@@ -624,7 +625,13 @@ namespace ValheimVRMod.VRCore.UI
             {
                 return false;
             }
-            return isRightHand == VRPlayer.isRightHandMainWeaponHand || LocalWeaponWield.isCurrentlyTwoHanded();
+            if (LocalWeaponWield.isCurrentlyTwoHanded())
+            {
+                return true;
+            }
+            return isRightHand == VRPlayer.isRightHandMainWeaponHand &&
+                (VHVRConfig.AllowSimpleMagicAttack() ||
+                 VRInputActions.valheim_Grab.GetState(isRightHand ? VRInputSource.RightHand : VRInputSource.LeftHand));
         }
 
         private bool CheckAltButton()
