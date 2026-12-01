@@ -307,7 +307,7 @@ namespace ValheimVRMod.Utilities
                 "The VR runtime to run the game on. SteamVR: through SteamVR, with motion controls. OpenXR: through the" +
                 " system's active OpenXR runtime (e.g. Meta Quest Link, Virtual Desktop, Windows Mixed Reality) without" +
                 " SteamVR, with motion controls on the controller's default bindings (no rebinding, haptics, body" +
-                " trackers or finger tracking yet) and text typed on the physical keyboard: UseOverlayGui is taken as false.",
+                " trackers or finger tracking yet) and text typed on a keyboard on the GUI panel: UseOverlayGui is taken as false.",
                 k_vrRuntimeValues);
             useVrControls = createImmutableSettingWithOverride("Immutable",
                 "UseVRControls",

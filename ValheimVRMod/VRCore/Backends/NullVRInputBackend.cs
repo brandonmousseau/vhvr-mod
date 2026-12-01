@@ -77,6 +77,7 @@ namespace ValheimVRMod.VRCore.Backends
     public sealed class NullVRKeyboardBackend : IVRKeyboardBackend
     {
         public bool IsAvailable => false;
+        public bool IsInGame => false;
         public void ListenClosed(Action listener) { }
         public void ListenInput(Action<VRKeyboardInput> listener) { }
         public void ListenDone(Action listener) { }

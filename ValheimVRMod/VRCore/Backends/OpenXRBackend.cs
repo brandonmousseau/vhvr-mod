@@ -14,7 +14,7 @@ namespace ValheimVRMod.VRCore.Backends
     // rendering, the hands, laser pointers, and VHVR's actions registered with the runtime, which suggests their
     // bindings and may let the player rebind them in its own UI (see OpenXRInputBackend). No haptics, body trackers,
     // finger tracking, overlays or system keyboard, so GetUseOverlayGui() is false whatever the settings say and text
-    // is typed on the physical keyboard.
+    // is typed on a keyboard drawn by VHVR (see VirtualKeyboard) or on the physical one.
     //
     // SteamVR must never start under this backend. Nothing here calls into OpenVR, and the SteamVR components of the
     // rig prefab, some of which initialize SteamVR when enabled, are removed before the rig is enabled (see
@@ -27,7 +27,7 @@ namespace ValheimVRMod.VRCore.Backends
         public IVRInputBackend Input => input;
         private readonly OpenXRInputBackend input = new OpenXRInputBackend();
         public IVRRigBackend Rig { get; } = new OpenXRRigBackend();
-        public IVRKeyboardBackend Keyboard { get; } = new NullVRKeyboardBackend();
+        public IVRKeyboardBackend Keyboard { get; } = new VirtualKeyboardBackend();
         public IVROverlayBackend Overlay => null;
 
         // Set once the loader is up, as SteamVRBackend's xrSdkInitialized.
