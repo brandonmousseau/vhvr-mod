@@ -1840,6 +1840,12 @@ namespace ValheimVRMod.VRCore.UI
             guiCanvas.GetComponent<RectTransform>().SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, GUI_DIMENSIONS.y);
         }
 
+        // The canvas of the cursor and the popups, which is drawn over the rest of the GUI. Null until it is found.
+        public static Canvas cursorCanvas
+        {
+            get { return instance != null && instance.hasFoundGuiCanvas() ? instance._cursorGuiCanvas : null; }
+        }
+
         public static bool addGuiCanvas(Canvas canvas)
         {
             if (instance == null || canvas == null || !instance.hasFoundGuiCanvas())

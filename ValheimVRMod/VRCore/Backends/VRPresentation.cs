@@ -19,6 +19,9 @@ namespace ValheimVRMod.VRCore.Backends
     {
         // Whether the runtime has a keyboard to show at all. Without one, text is typed on the physical keyboard.
         bool IsAvailable { get; }
+        // Whether the game draws the keyboard itself and goes on running underneath, with the physical keyboard and
+        // the rest of the GUI in use next to it, rather than losing the input focus to the runtime's keyboard.
+        bool IsInGame { get; }
         void ListenClosed(Action listener);
         void ListenInput(Action<VRKeyboardInput> listener);
         void ListenDone(Action listener);
