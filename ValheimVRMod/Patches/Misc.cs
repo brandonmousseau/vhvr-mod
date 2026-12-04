@@ -237,105 +237,127 @@ namespace ValheimVRMod.Patches
         }
     }
 
-    [HarmonyPatch(typeof(Character), nameof(Character.Start))]
-    class CharacterSetLodGroupSize
+    // Extends the vanilla "Level of detail" setting (QualitySettings.lodBias) per kind of object. LODGroups pick a
+    // detail level, or cull the object, by how tall it is on screen. The wide VR field of view makes everything about
+    // half as tall as on desktop, so objects lose detail and vanish at about half the distance, and even the highest
+    // vanilla setting can be too short in VR. Dividing every transition height of an object's LODGroups by a factor
+    // is the same as raising lodBias by that factor for that object only. A factor of 1 leaves objects vanilla:
+    // lowering detail below vanilla is left to the vanilla setting.
+    static class LodDistanceExtensor
     {
-        public static void Postfix(Character __instance)
+        private enum Category { None, Creature, Plant, Building }
+
+        private class OriginalHeights
         {
-            if (VHVRConfig.NonVrPlayer() || __instance.IsPlayer() || !__instance.m_lodGroup || VRPlayer.vrCam == null)
+            public float[] heights;
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<LODGroup, OriginalHeights> originals =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<LODGroup, OriginalHeights>();
+
+        private static Category GetCategory(ZNetView view)
+        {
+            Character character = view.GetComponent<Character>();
+            if (character != null)
+            {
+                return character.IsPlayer() ? Category.None : Category.Creature;
+            }
+            // Before Piece: planted crops and saplings are pieces too.
+            if (view.GetComponent<Plant>() != null || view.GetComponent<Pickable>() != null)
+            {
+                return Category.Plant;
+            }
+            if (view.GetComponent<Piece>() != null)
+            {
+                return Category.Building;
+            }
+            return Category.None;
+        }
+
+        private static float GetFactor(Category category)
+        {
+            switch (category)
+            {
+                case Category.Creature: return VHVRConfig.GetCreatureLODScaler();
+                case Category.Plant: return VHVRConfig.GetPlantLODScaler();
+                case Category.Building: return VHVRConfig.GetBuildingLODScaler();
+                default: return 1f;
+            }
+        }
+
+        public static void Apply(ZNetView view)
+        {
+            if (VHVRConfig.NonVrPlayer() || view == null)
             {
                 return;
             }
-
-            __instance.gameObject.AddComponent<LodGroupUpdater>();
+            Category category = GetCategory(view);
+            if (category == Category.None)
+            {
+                return;
+            }
+            float factor = GetFactor(category);
+            foreach (LODGroup lodGroup in view.GetComponentsInChildren<LODGroup>(true))
+            {
+                Apply(lodGroup, factor);
+            }
         }
 
-        private class LodGroupUpdater : MonoBehaviour
+        private static void Apply(LODGroup lodGroup, float factor)
         {
-            private Character character;
-            private bool isTamed;
-            private float originalLodGroupSize;
-            private float desiredLogGroupSize;
-
-            void Awake()
+            OriginalHeights original;
+            if (!originals.TryGetValue(lodGroup, out original))
             {
-                character = GetComponent<Character>();
-                isTamed = character.m_tamed;
-                originalLodGroupSize = character.m_lodGroup.size;
-
-                float cullingHeight = GetCullingHeight(character.m_lodGroup);
-                Vector3 scale = character.m_lodGroup.transform.lossyScale;
-                float dimension = Math.Min(Math.Min(scale.x, scale.y), scale.z);
-
-                desiredLogGroupSize =
-                    Mathf.Max(
-                        originalLodGroupSize,
-                        VRPlayer.vrCam.fieldOfView * Mathf.PI / 180 * cullingHeight * VHVRConfig.GetEnemyRenderDistanceValue() / dimension);
-            }
-
-            // Supposedly only update on Start, but somehow it doesnt work on some mobs (eg. fuling/goblin), so its using Update() for now
-            void Update()
-            {
-                bool wasTamed = isTamed;
-                isTamed = character.m_tamed;
-                if (isTamed)
+                if (factor <= 1.001f)
                 {
-                    if (!wasTamed)
-                    {
-                        character.m_lodGroup.size = originalLodGroupSize;
-                    }
+                    // Never touched and nothing to change.
                     return;
                 }
-
-                if (character.m_lodGroup.size < desiredLogGroupSize)
+                LOD[] initial = lodGroup.GetLODs();
+                original = new OriginalHeights { heights = new float[initial.Length] };
+                for (int i = 0; i < initial.Length; i++)
                 {
-                    character.m_lodGroup.size = desiredLogGroupSize;
+                    original.heights[i] = initial[i].screenRelativeTransitionHeight;
                 }
+                originals.Add(lodGroup, original);
             }
 
-            private float GetCullingHeight(LODGroup lodGroup)
+            // Read the LODs again: the game replaces renderers in them (Character.UpdateLodgroup, VisEquipment).
+            LOD[] lods = lodGroup.GetLODs();
+            if (lods.Length != original.heights.Length)
             {
-                LOD[] lods = lodGroup.GetLODs();
-                float cullingHeight = 1;
-                foreach (LOD lOD in lods)
+                return;
+            }
+            for (int i = 0; i < lods.Length; i++)
+            {
+                lods[i].screenRelativeTransitionHeight = original.heights[i] / factor;
+            }
+            lodGroup.SetLODs(lods);
+        }
+
+        // Called when a slider changes, so it can be tuned while looking at the result.
+        public static void ReapplyToLoadedObjects()
+        {
+            if (ZNetScene.instance == null)
+            {
+                return;
+            }
+            foreach (ZNetView view in ZNetScene.instance.m_instances.Values)
+            {
+                if (view != null)
                 {
-                    if (lOD.screenRelativeTransitionHeight < cullingHeight)
-                    {
-                        cullingHeight = lOD.screenRelativeTransitionHeight;
-                    }
+                    Apply(view);
                 }
-                return cullingHeight;
             }
         }
     }
 
-    [HarmonyPatch(typeof(Piece), nameof(Piece.Awake))]
-    class PieceSetLodGroupSizePatch
+    [HarmonyPatch(typeof(ZNetView), nameof(ZNetView.Awake))]
+    class ZNetViewExtendLodPatch
     {
-        public static void Postfix(Piece __instance)
+        public static void Postfix(ZNetView __instance)
         {
-            if (!VHVRConfig.shouldModifyPieceLodGroup)
-            {
-                return;
-            }
-
-            LODGroup lodGroup = __instance.GetComponent<LODGroup>();
-
-            if (lodGroup == null || lodGroup.lodCount < 2)
-            {
-                return;
-            }
-
-            var lods = lodGroup.GetLODs();
-
-            if (lods[0].screenRelativeTransitionHeight <= lods[1].screenRelativeTransitionHeight)
-            {
-                return;
-            }
-
-            lods[0].screenRelativeTransitionHeight = lods[0].screenRelativeTransitionHeight * VHVRConfig.GetBuildingPieceDetailReductionFactor();
-
-            lodGroup.SetLODs(lods);
+            LodDistanceExtensor.Apply(__instance);
         }
     }
 

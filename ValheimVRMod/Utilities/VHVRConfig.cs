@@ -161,9 +161,10 @@ namespace ValheimVRMod.Utilities
         private static ConfigEntry<string> rangedWeaponGlow;
         private static ConfigEntry<string> meleeWeaponGlow;
         private static ConfigEntry<string> magicBarrierOvelay;
-        private static ConfigEntry<float> enemyRenderDistance;
+        private static ConfigEntry<float> creatureLODScaler;
         private static ConfigEntry<int> underwaterWaveResolution;
-        private static ConfigEntry<float> buildingPieceDetailReductionFactor;
+        private static ConfigEntry<float> buildingLODScaler;
+        private static ConfigEntry<float> plantLODScaler;
         private static ConfigEntry<bool> showDamageText;
         private static ConfigEntry<string> showAttackOutline;
 
@@ -232,8 +233,6 @@ namespace ValheimVRMod.Utilities
         private const string k_arrowRestCenter = "Center";
         private const string k_arrowRestAsiatic = "Asiatic";
         private const string k_arrowRestMediterranean = "Mediterranean";
-
-        public static bool shouldModifyPieceLodGroup { get; private set; }
 
         public static void InitializeConfiguration(ConfigFile mConfig) {
 
@@ -1066,24 +1065,30 @@ namespace ValheimVRMod.Utilities
                                   new ConfigDescription(
                                       "What full-screen overlay should be used when the player is protected by magic barrier",
                                       new AcceptableValueList<string>(new string[] { "None", "SimpleColor", "FullTexture" })));
-            enemyRenderDistance = config.Bind("Graphics",
-                                        "EnemyRenderDistance",
-                                        8f,
-                                        new ConfigDescription("Increase the mobs render distance, does not apply to tamed creature, only raise mob render distance, not lowering them (default eg. deer render distance is around 2, neck is around 10) (also limited by default ingame draw distance option)",
-                                        new AcceptableValueRange<float>(1f, 50f)));
             underwaterWaveResolution = config.Bind("Graphics",
                                         "UnderwaterWaveResolution",
                                         8,
                                         new ConfigDescription("How precisely the surface seen from under water follows the waves. 0: flat. 1: flat but tilted with the waves at the eyes." +
                                                               " 2 or more: a grid of this many by this many points following the waves, costing more CPU the higher it is.",
                                         new AcceptableValueRange<int>(0, 20)));
-            buildingPieceDetailReductionFactor = config.Bind("Graphics",
-                                        "BuildingPieceDetailReductionFactor",
-                                        1f,
-                                        new ConfigDescription("Reduce the distance at which a building piece transitions between low-detail rendering and high-detail rendering.",
+            creatureLODScaler = config.Bind("Graphics",
+                                        "CreatureLODScaler",
+                                        3f,
+                                        new ConfigDescription("Multiply the distance at which creatures (enemies, animals and tamed creatures) lose detail and stop being rendered, like raising the in-game Level of detail setting beyond its highest value for them only. The wide field of view in VR makes objects look smaller, so they vanish at about half the distance they would on desktop. 1 keeps the in-game setting. Higher values cost more frame time. Still limited by the in-game draw distance option.",
                                         new AcceptableValueRange<float>(1f, 16f)));
-            shouldModifyPieceLodGroup = buildingPieceDetailReductionFactor.Value > 1.01f;
-            buildingPieceDetailReductionFactor.SettingChanged += ((o, i) => shouldModifyPieceLodGroup = buildingPieceDetailReductionFactor.Value > 1.01f);
+            buildingLODScaler = config.Bind("Graphics",
+                                        "BuildingLODScaler",
+                                        2f,
+                                        new ConfigDescription("Multiply the distance at which building pieces lose detail and stop being rendered, like raising the in-game Level of detail setting beyond its highest value for them only. The wide field of view in VR makes objects look smaller, so they vanish at about half the distance they would on desktop. 1 keeps the in-game setting. Higher values cost more frame time in large bases. Still limited by the in-game draw distance option.",
+                                        new AcceptableValueRange<float>(1f, 16f)));
+            plantLODScaler = config.Bind("Graphics",
+                                        "PlantLODScaler",
+                                        3f,
+                                        new ConfigDescription("Multiply the distance at which plants (planted crops, saplings, berries, mushrooms and other pickables) lose detail and stop being rendered, like raising the in-game Level of detail setting beyond its highest value for them only. The wide field of view in VR makes objects look smaller, so they vanish at about half the distance they would on desktop. 1 keeps the in-game setting. Higher values cost more frame time. Still limited by the in-game draw distance option.",
+                                        new AcceptableValueRange<float>(1f, 16f)));
+            creatureLODScaler.SettingChanged += (o, e) => global::ValheimVRMod.Patches.LodDistanceExtensor.ReapplyToLoadedObjects();
+            buildingLODScaler.SettingChanged += (o, e) => global::ValheimVRMod.Patches.LodDistanceExtensor.ReapplyToLoadedObjects();
+            plantLODScaler.SettingChanged += (o, e) => global::ValheimVRMod.Patches.LodDistanceExtensor.ReapplyToLoadedObjects();
             showDamageText = config.Bind("Graphics",
                                               "ShowDamageText",
                                               true,
@@ -1965,14 +1970,19 @@ namespace ValheimVRMod.Utilities
             return underwaterWaveResolution.Value;
         }
 
-        public static float GetEnemyRenderDistanceValue()
+        public static float GetCreatureLODScaler()
         {
-            return enemyRenderDistance.Value;
+            return creatureLODScaler.Value;
         }
 
-        public static float GetBuildingPieceDetailReductionFactor()
+        public static float GetBuildingLODScaler()
         {
-            return buildingPieceDetailReductionFactor.Value;
+            return buildingLODScaler.Value;
+        }
+
+        public static float GetPlantLODScaler()
+        {
+            return plantLODScaler.Value;
         }
 
         public static bool ShowDamageText()
