@@ -237,15 +237,13 @@ namespace ValheimVRMod.Patches
         }
     }
 
-    // Extends the vanilla "Level of detail" setting (QualitySettings.lodBias) per kind of object. LODGroups pick a
-    // detail level, or cull the object, by how tall it is on screen. The wide VR field of view makes everything about
-    // half as tall as on desktop, so objects lose detail and vanish at about half the distance, and even the highest
-    // vanilla setting can be too short in VR. Dividing every transition height of an object's LODGroups by a factor
-    // is the same as raising lodBias by that factor for that object only. A factor of 1 leaves objects vanilla:
-    // lowering detail below vanilla is left to the vanilla setting.
+    // Extends the vanilla "Level of detail" setting per kind of object. LODGroups pick a
+    // detail level, or cull the object, by how tall it is on screen (roughly: height / (distance * FOV)).
+    // VR has much larger FOV than flatscreen, making objects lose detail and vanish at much shorter distance,
+    // and even the highest vanilla setting can be too short in VR.
     static class LodDistanceExtensor
     {
-        private enum Category { None, Creature, Plant, Building }
+        private enum Category { NONE, CREATURE, PLANT, BUILDING }
 
         private class OriginalHeights
         {
@@ -260,27 +258,27 @@ namespace ValheimVRMod.Patches
             Character character = view.GetComponent<Character>();
             if (character != null)
             {
-                return character.IsPlayer() ? Category.None : Category.Creature;
+                return character.IsPlayer() ? Category.NONE : Category.CREATURE;
             }
             // Before Piece: planted crops and saplings are pieces too.
             if (view.GetComponent<Plant>() != null || view.GetComponent<Pickable>() != null)
             {
-                return Category.Plant;
+                return Category.PLANT;
             }
             if (view.GetComponent<Piece>() != null)
             {
-                return Category.Building;
+                return Category.BUILDING;
             }
-            return Category.None;
+            return Category.NONE;
         }
 
         private static float GetFactor(Category category)
         {
             switch (category)
             {
-                case Category.Creature: return VHVRConfig.GetCreatureLODScaler();
-                case Category.Plant: return VHVRConfig.GetPlantLODScaler();
-                case Category.Building: return VHVRConfig.GetBuildingLODScaler();
+                case Category.CREATURE: return VHVRConfig.GetCreatureLODScaler();
+                case Category.PLANT: return VHVRConfig.GetPlantLODScaler();
+                case Category.BUILDING: return VHVRConfig.GetBuildingLODScaler();
                 default: return 1f;
             }
         }
@@ -292,7 +290,7 @@ namespace ValheimVRMod.Patches
                 return;
             }
             Category category = GetCategory(view);
-            if (category == Category.None)
+            if (category == Category.NONE)
             {
                 return;
             }

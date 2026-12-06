@@ -1074,17 +1074,17 @@ namespace ValheimVRMod.Utilities
             creatureLODScaler = config.Bind("Graphics",
                                         "CreatureLODScaler",
                                         3f,
-                                        new ConfigDescription("Multiply the distance at which creatures (enemies, animals and tamed creatures) lose detail and stop being rendered, like raising the in-game Level of detail setting beyond its highest value for them only. The wide field of view in VR makes objects look smaller, so they vanish at about half the distance they would on desktop. 1 keeps the in-game setting. Higher values cost more frame time. Still limited by the in-game draw distance option.",
+                                        new ConfigDescription("Scale creature level-of-details beyond vanilla setting. Tune this up if you find creatures vanish at a distance that feels too short.",
                                         new AcceptableValueRange<float>(1f, 16f)));
             buildingLODScaler = config.Bind("Graphics",
                                         "BuildingLODScaler",
                                         2f,
-                                        new ConfigDescription("Multiply the distance at which building pieces lose detail and stop being rendered, like raising the in-game Level of detail setting beyond its highest value for them only. The wide field of view in VR makes objects look smaller, so they vanish at about half the distance they would on desktop. 1 keeps the in-game setting. Higher values cost more frame time in large bases. Still limited by the in-game draw distance option.",
+                                        new ConfigDescription("Scale building level-of-details beyond vanilla setting. Tune this up if you find building pieces vanish at a distance that feels too short.",
                                         new AcceptableValueRange<float>(1f, 16f)));
             plantLODScaler = config.Bind("Graphics",
                                         "PlantLODScaler",
                                         3f,
-                                        new ConfigDescription("Multiply the distance at which plants (planted crops, saplings, berries, mushrooms and other pickables) lose detail and stop being rendered, like raising the in-game Level of detail setting beyond its highest value for them only. The wide field of view in VR makes objects look smaller, so they vanish at about half the distance they would on desktop. 1 keeps the in-game setting. Higher values cost more frame time. Still limited by the in-game draw distance option.",
+                                        new ConfigDescription("Scale plant (excluding grass) level-of-details beyond vanilla setting. Tune this up if you find trees, pickables, or crops vanish at a distance that feels too short.",
                                         new AcceptableValueRange<float>(1f, 16f)));
             creatureLODScaler.SettingChanged += (o, e) => global::ValheimVRMod.Patches.LodDistanceExtensor.ReapplyToLoadedObjects();
             buildingLODScaler.SettingChanged += (o, e) => global::ValheimVRMod.Patches.LodDistanceExtensor.ReapplyToLoadedObjects();
