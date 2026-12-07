@@ -2,6 +2,7 @@ using ValheimVRMod.VRCore.Backends;
 using System.Collections;
 using UnityEngine.Networking;
 using UnityEngine;
+using ValheimVRMod.Patches;
 using ValheimVRMod.Utilities;
 using System;
 
@@ -15,8 +16,26 @@ namespace ValheimVRMod.VRCore.UI
             START,
             RELEASE
         }
+
+        // What happens to a transcription before it goes to the chat.
+        private enum ReviewMode
+        {
+            // Sent as soon as it arrives.
+            Off,
+            // Waits in the chat input, where it can be edited, until a nod sends it or a head shake drops it. The
+            // talk gesture records it again, and it is dropped if nothing happens in time.
+            Confirm,
+        }
+
+        // Kept as a field rather than a config option for now, see ReviewMode.
+        private static readonly ReviewMode reviewMode = ReviewMode.Confirm;
         private const string GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
         private const string RECORDING_MESSAGE = "Recording voice chat...";
+        private const string REVIEW_MESSAGE = "Nod to send, shake head to discard";
+        private const string SHOUT_REVIEW_MESSAGE = "Nod to SHOUT, shake head to discard";
+        private const float MIN_RECORDING_DURATION = 0.5f;
+        // How long a transcription waits for review, unless it is being edited.
+        private const float REVIEW_TIMEOUT = 10f;
         private const float FAILURE_MESSAGE_DURATION = 1f;
         // How loud (RMS, of the full scale of 1) the loudest moment of a recording has to be to count as speech.
         // A recording without speech is not sent, since it gets transcribed to made up words like "Thank you.".
@@ -43,6 +62,12 @@ namespace ValheimVRMod.VRCore.UI
         // looking up.
         private MeshRenderer shoutIndicator;
         private readonly object lockObj = new object();
+        // Whether a transcription is waiting in the chat input for the player to send it, see ReviewMode.
+        private bool isReviewing = false;
+        private float reviewTimer = 0;
+        // Whether the transcription being reviewed is to be shouted, which is decided when it is recorded.
+        private bool isReviewShout = false;
+        private readonly HeadGesture headGesture = new HeadGesture();
 
         void Update()
         {
@@ -75,7 +100,7 @@ namespace ValheimVRMod.VRCore.UI
                     recordedSamples = lastSamplePos;
                     float duration = (float)lastSamplePos / recording.frequency;
                     isRecording = false;
-                    if (duration > 0.5f)
+                    if (duration > MIN_RECORDING_DURATION)
                     {
                         LogUtils.LogDebug("Voice recording length: " + recording.length);
                         StartCoroutine(SendToGroq());
@@ -114,12 +139,111 @@ namespace ValheimVRMod.VRCore.UI
             }
 
             string text = ConsumePending();
-            if (text == null || Chat.instance == null)
+            if (text != null && Chat.instance != null)
+            {
+                OnTranscribed(text);
+            }
+
+            UpdateReview();
+        }
+
+        private void OnTranscribed(string text)
+        {
+            switch (reviewMode)
+            {
+                case ReviewMode.Confirm:
+                    BeginReview(text);
+                    break;
+                default:
+                    Chat.instance.SendText(isLastRecordingShout ? Talker.Type.Shout : Talker.Type.Normal, text);
+                    break;
+            }
+        }
+
+        // Puts the transcription in the chat input, without focusing it: a focused chat takes the controls away
+        // from the player. Clicking the input focuses it for editing with a keyboard.
+        private void BeginReview(string text)
+        {
+            Chat chat = Chat.instance;
+            chat.m_hideTimer = 0f;
+            chat.m_chatWindow.gameObject.SetActive(true);
+            chat.m_input.gameObject.SetActive(true);
+            chat.m_input.text = text;
+            isReviewing = true;
+            isReviewShout = isLastRecordingShout;
+            reviewTimer = REVIEW_TIMEOUT;
+            // Only head movement from when the text shows counts.
+            headGesture.Reset();
+        }
+
+        private void UpdateReview()
+        {
+            if (!isReviewing)
             {
                 return;
             }
 
-            Chat.instance.SendText(isLastRecordingShout ? Talker.Type.Shout : Talker.Type.Normal, text);
+            Chat chat = Chat.instance;
+            if (chat == null || Player.m_localPlayer == null)
+            {
+                isReviewing = false;
+                return;
+            }
+
+            // The chat itself sends the text on Enter, which empties the input, and Escape hides the input.
+            // Opening the chat for typing (the chat quick action) empties it too.
+            if (!chat.m_input.gameObject.activeSelf || string.IsNullOrEmpty(chat.m_input.text) ||
+                InputManager.chatKeyboardActive)
+            {
+                isReviewing = false;
+                return;
+            }
+
+            chat.m_hideTimer = 0f;
+            if (chat.m_input.isFocused || isRecording || hasPending)
+            {
+                // Being edited or recorded again. Looking down at a keyboard and back up is no nod.
+                reviewTimer = REVIEW_TIMEOUT;
+                headGesture.Reset();
+                return;
+            }
+
+            switch (headGesture.Update(VRPlayer.vrCam.transform))
+            {
+                case HeadGesture.Gesture.Nod:
+                    ConfirmReview();
+                    return;
+                case HeadGesture.Gesture.Shake:
+                    EndReview();
+                    ShowFailure("Voice chat: discarded");
+                    return;
+            }
+
+            reviewTimer -= Time.unscaledDeltaTime;
+            if (reviewTimer <= 0)
+            {
+                OnReviewTimeout();
+            }
+        }
+
+        private void ConfirmReview()
+        {
+            string text = Chat.instance.m_input.text;
+            EndReview();
+            Chat.instance.SendText(isReviewShout ? Talker.Type.Shout : Talker.Type.Normal, text);
+        }
+
+        private void OnReviewTimeout()
+        {
+            EndReview();
+            ShowFailure("Voice chat: not sent");
+        }
+
+        // Empties and hides the chat input.
+        private void EndReview()
+        {
+            isReviewing = false;
+            InputManager.CancelChat();
         }
 
         private IEnumerator SendToGroq()
@@ -258,6 +382,10 @@ namespace ValheimVRMod.VRCore.UI
             {
                 failureMessageTimer -= Time.unscaledDeltaTime;
                 status = failureMessage;
+            }
+            else if (isReviewing && !hasPending)
+            {
+                status = isReviewShout ? SHOUT_REVIEW_MESSAGE : REVIEW_MESSAGE;
             }
 
             var centerText = MessageHud.instance == null ? null : MessageHud.instance.m_messageCenterText;
