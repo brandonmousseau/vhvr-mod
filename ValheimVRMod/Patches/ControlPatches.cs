@@ -89,6 +89,15 @@ namespace ValheimVRMod.Patches {
                 __result = true;
                 return false;
             }
+            // F2 cycles ConnectPanel through the connection info, the performance panel and hidden. Read the action
+            // only when the game asks for the key, so that one press steps the panel once.
+            if (key == KeyCode.F2 && !VHVRConfig.NonVrPlayer() &&
+                VRInputActions.valheim_ToggleInfoPanel != null &&
+                VRInputActions.valheim_ToggleInfoPanel.GetStateDown(VRInputSource.Any))
+            {
+                __result = true;
+                return false;
+            }
             return true;
         }
     }
