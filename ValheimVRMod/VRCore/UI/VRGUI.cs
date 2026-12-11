@@ -2009,10 +2009,19 @@ namespace ValheimVRMod.VRCore.UI
                 }
                 PointerEventData pointerData = new PointerEventData(EventSystem.current);
                 pointerData.position = SoftwareCursor.simulatedMousePosition;
+
+                // A tooltip that scrolls (Epic Loot's item tooltip does) sits beside the cursor rather than under it,
+                // and while it is open the controls cannot be aimed at it, so it takes the scroll wherever the cursor is.
+                ScrollRect scrollRect = GetOverflowingTooltipScrollRect();
+                if (scrollRect != null)
+                {
+                    ScrollBySteps(scrollRect, pointerData, steps);
+                    return;
+                }
+
                 scrollRaycastResults.Clear();
                 EventSystem.current.RaycastAll(pointerData, scrollRaycastResults);
 
-                ScrollRect scrollRect = null;
                 foreach (RaycastResult result in scrollRaycastResults)
                 {
                     // The mod configuration manager window is drawn with IMGUI, which has scroll views of its own.
@@ -2036,9 +2045,41 @@ namespace ValheimVRMod.VRCore.UI
                     return;
                 }
 
+                ScrollBySteps(scrollRect, pointerData, steps);
+            }
+
+            private static void ScrollBySteps(ScrollRect scrollRect, PointerEventData pointerData, float steps)
+            {
                 float sensitivity = scrollRect.scrollSensitivity > 0 ? scrollRect.scrollSensitivity : 1;
                 pointerData.scrollDelta = new Vector2(0, steps * SCROLL_STEP_SIZE / sensitivity);
                 scrollRect.OnScroll(pointerData);
+            }
+
+            private readonly List<ScrollRect> tooltipScrollRects = new List<ScrollRect>();
+
+            // The scroll view of the shown tooltip, if it has one whose content does not fit, else null.
+            private ScrollRect GetOverflowingTooltipScrollRect()
+            {
+                GameObject tooltip = UITooltip.m_tooltip;
+                if (tooltip == null || !tooltip.activeInHierarchy)
+                {
+                    return null;
+                }
+                tooltipScrollRects.Clear();
+                tooltip.GetComponentsInChildren(false, tooltipScrollRects);
+                ScrollRect overflowing = null;
+                foreach (ScrollRect scrollRect in tooltipScrollRects)
+                {
+                    if (scrollRect.isActiveAndEnabled && scrollRect.vertical && scrollRect.content != null &&
+                        scrollRect.viewport != null &&
+                        scrollRect.content.rect.height > scrollRect.viewport.rect.height + 1f)
+                    {
+                        overflowing = scrollRect;
+                        break;
+                    }
+                }
+                tooltipScrollRects.Clear();
+                return overflowing;
             }
 
             private void UpdateButtonState(bool state, PointerEventData.InputButton button)

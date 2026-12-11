@@ -1399,6 +1399,124 @@ namespace ValheimVRMod.Patches
         }
     }
 
+    // Mods may build extra UI inside the item tooltip, e.g. Epic Loot (0.15.2+) wraps its text in a scroll box made
+    // with Jotunn's GUIManager.CreateScrollView. Such objects start out on the Default layer, which the VR GUI camera
+    // does not render, and get placed by the mod against the desktop screen rather than the VR GUI panel. This runs
+    // after every other tooltip placement to put both right without referring to any particular mod.
+    [HarmonyPatch(typeof(UITooltip), "LateUpdate")]
+    [HarmonyAfter("randyknapp.mods.epicloot")]
+    class PatchModdedTooltipContent
+    {
+        private static readonly List<Transform> tooltipTransforms = new List<Transform>();
+        private static readonly Vector3[] corners = new Vector3[4];
+
+        [HarmonyPriority(Priority.Last)]
+        public static void Postfix(UITooltip __instance)
+        {
+            if (VHVRConfig.NonVrPlayer() || UITooltip.m_current != __instance)
+            {
+                return;
+            }
+            GameObject tooltip = UITooltip.m_tooltip;
+            if (tooltip == null || !tooltip.activeInHierarchy)
+            {
+                return;
+            }
+
+            tooltipTransforms.Clear();
+            tooltip.GetComponentsInChildren(true, tooltipTransforms);
+            foreach (Transform child in tooltipTransforms)
+            {
+                if (child.gameObject.layer != tooltip.layer)
+                {
+                    child.gameObject.layer = tooltip.layer;
+                }
+            }
+            tooltipTransforms.Clear();
+
+            KeepNestedCanvasesOnPanel(tooltip.transform);
+        }
+
+        // Shifts the nested canvases directly below the tooltip (Epic Loot's item box and the box comparing it with
+        // the equipped item) together, so that their combined bounds lie on the GUI panel. Bounds are measured through
+        // the canvas camera, i.e. in pixels of the GUI texture, so the result does not depend on how the canvas
+        // position, the desktop window size and the UI panel resolution relate to each other.
+        private static void KeepNestedCanvasesOnPanel(Transform tooltip)
+        {
+            Canvas rootCanvas = tooltip.GetComponentInParent<Canvas>();
+            Camera camera = rootCanvas == null ? null : rootCanvas.rootCanvas.worldCamera;
+            if (camera == null)
+            {
+                return;
+            }
+
+            bool found = false;
+            Vector2 min = Vector2.positiveInfinity;
+            Vector2 max = Vector2.negativeInfinity;
+            float depth = 0;
+            for (int i = 0; i < tooltip.childCount; i++)
+            {
+                RectTransform box = tooltip.GetChild(i) as RectTransform;
+                if (box == null || !box.gameObject.activeSelf || box.GetComponent<Canvas>() == null)
+                {
+                    continue;
+                }
+                box.GetWorldCorners(corners);
+                foreach (Vector3 corner in corners)
+                {
+                    Vector3 screenPoint = camera.WorldToScreenPoint(corner);
+                    min = Vector2.Min(min, screenPoint);
+                    max = Vector2.Max(max, screenPoint);
+                    depth = screenPoint.z;
+                }
+                found = true;
+            }
+            if (!found)
+            {
+                return;
+            }
+
+            Vector2 shift = Vector2.zero;
+            if (max.x > camera.pixelWidth)
+            {
+                shift.x = camera.pixelWidth - max.x;
+            }
+            if (min.x + shift.x < 0)
+            {
+                shift.x = -min.x;
+            }
+            if (max.y > camera.pixelHeight)
+            {
+                shift.y = camera.pixelHeight - max.y;
+            }
+            if (min.y + shift.y < 0)
+            {
+                // Keep the top on the panel rather than the bottom: an oversized box is still readable from its start.
+                shift.y = -min.y;
+                if (max.y + shift.y > camera.pixelHeight)
+                {
+                    shift.y = camera.pixelHeight - max.y;
+                }
+            }
+            if (shift == Vector2.zero)
+            {
+                return;
+            }
+
+            Vector3 origin = new Vector3(min.x, min.y, depth);
+            Vector3 worldShift =
+                camera.ScreenToWorldPoint(origin + (Vector3)shift) - camera.ScreenToWorldPoint(origin);
+            for (int i = 0; i < tooltip.childCount; i++)
+            {
+                Transform box = tooltip.GetChild(i);
+                if (box is RectTransform && box.gameObject.activeSelf && box.GetComponent<Canvas>() != null)
+                {
+                    box.position += worldShift;
+                }
+            }
+        }
+    }
+
     // Vanilla draws damage texts on the HUD canvas, at the screen position of the main camera, which only makes them
     // show up in odd places on the VR GUI panel. VR players get them from VRDamageTexts instead, or not at all if
     // they are disabled.
