@@ -142,6 +142,9 @@ namespace VHVR.OpenXR
             extensions?.SetValue(this, HandTrackingExtension + " " + DataSourceExtension);
         }
 
+        // The predicted display time of the last frame, 0 until the first one. Also used by VhvrBodyTrackingFeature.
+        internal static long PredictedDisplayTime => Interlocked.Read(ref predictedDisplayTime);
+
         // Whether a hand tracker exists for each hand, i.e. the runtime has hand tracking.
         public static bool IsAvailable => trackers[0] != 0 || trackers[1] != 0;
 

@@ -24,6 +24,7 @@ namespace ValheimVRMod.VRCore.Backends
         public string RuntimeName => "OpenXR";
         public bool SupportsControllers => true;
         public bool SupportsOverlay => false;
+        public bool SupportsTrackerIndices => false;
         public IVRInputBackend Input => input;
         private readonly OpenXRInputBackend input = new OpenXRInputBackend();
         public IVRRigBackend Rig { get; } = new OpenXRRigBackend();

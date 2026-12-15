@@ -954,12 +954,12 @@ namespace ValheimVRMod.VRCore
         // Resolves the configured device index for a joint into a tracker-following transform:
         //   index  < 0 : joint not in use (null)
         //   index == 0 : auto -- prefer the SteamVR role, fall back to coordinate detection
-        //   index  > 0 : force the tracker at that specific device index
+        //   index  > 0 : force the tracker at that specific device index (auto where the runtime has no such indices)
         // For feet, hip is the resolved waist transform and exclude is the other foot's
         // transform, both used only by coordinate detection. Pass null for the hip case.
         private static Transform ResolveJointTransform(BodyJoint joint, int index, Transform hip, Transform exclude)
         {
-            if (index > 0)
+            if (index > 0 && VRBackend.Active.SupportsTrackerIndices)
             {
                 var forced = GetOrCreateLegacyTracker(index);
                 if (forced == null || !forced.isValid)

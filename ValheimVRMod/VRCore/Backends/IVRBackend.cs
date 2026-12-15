@@ -14,6 +14,9 @@ namespace ValheimVRMod.VRCore.Backends
         bool SupportsControllers { get; }
         // Whether the GUI can be drawn on a runtime overlay (UseOverlayGui).
         bool SupportsOverlay { get; }
+        // Whether trackers have device indices that a joint can be assigned to. Without them an assigned index, e. g. one
+        // chosen while playing on another runtime, is taken as auto.
+        bool SupportsTrackerIndices { get; }
         IVRInputBackend Input { get; }
         IVRRigBackend Rig { get; }
         IVRKeyboardBackend Keyboard { get; }
