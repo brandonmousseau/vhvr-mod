@@ -10,6 +10,8 @@ $sdk = Join-Path $checks 'Build/SteamVR.Runtime/bin/Release/net472'
 # no Unity editor post-build command is invoked, and no runtime is started.
 & python (Join-Path $checks 'check_boundary.py')
 if ($LASTEXITCODE) { throw 'Backend source boundary checks failed.' }
+& dotnet run --project (Join-Path $checks 'RenderPhase/RenderPhase.csproj') -c Release
+if ($LASTEXITCODE) { throw 'Render-phase checks failed.' }
 & dotnet build (Join-Path $checks 'Build/VHVR.Gameplay/VHVR.Gameplay.csproj') -c Release "-p:ValheimDir=$ValheimDir" "-p:VHVRSourceRoot=$repo" --nologo -v:q -clp:ErrorsOnly
 if ($LASTEXITCODE) { throw 'Gameplay and original SteamVR source build failed.' }
 & dotnet build (Join-Path $checks 'BackendRefactor.csproj') -c Release "-p:ValheimDir=$ValheimDir" "-p:GameplayAssembly=$gameplay" "-p:SteamVRManagedDir=$sdk" --nologo -v:q -clp:ErrorsOnly

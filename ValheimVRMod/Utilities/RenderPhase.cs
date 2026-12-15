@@ -33,6 +33,12 @@ namespace ValheimVRMod.Utilities
             beforeRenderFrame = Time.frameCount;
         }
 
+        public static bool IsRenderPhase()
+        {
+            Init();
+            return beforeRenderFrame == Time.frameCount;
+        }
+
         // Whether the OnRenderObject work tracked by lastFrame should run now. False only when it already ran in this
         // frame's render phase.
         public static bool ShouldRun(ref int lastFrame)

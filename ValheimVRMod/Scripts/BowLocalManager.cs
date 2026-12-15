@@ -23,6 +23,7 @@ namespace ValheimVRMod.Scripts {
         private Attack attack;
         private float attackDrawPercentage;
         private float currentMaxDrawPercentage;
+        private readonly BowReleaseBuffer releaseBuffer = new BowReleaseBuffer();
 
         public static BowLocalManager instance;
         public static Vector3 spawnPoint;
@@ -39,6 +40,7 @@ namespace ValheimVRMod.Scripts {
         private MeshRenderer hideableGlowMeshRenderer;
 
         private void Start() {
+            RenderPhase.Init();
             instance = this;
             arrowAttach = new GameObject();
             arrowHandTransform = VRPlayer.arrowHand.transform;
@@ -116,6 +118,14 @@ namespace ValheimVRMod.Scripts {
                 return;
             }
 
+            var pullingSource =
+                VHVRConfig.OneHandedBow() ? VRPlayer.dominantHandInputSource : VRPlayer.arrowHandInputSource;
+            // Other mods can render cameras before the IK and controller poses are final.
+            if (!RenderPhase.IsRenderPhase()) {
+                releaseBuffer.Capture(pulling, Released(pullingSource));
+                return;
+            }
+
             base.OnRenderObject();
             if (VRPlayer.ShouldPauseMovement)
             {
@@ -134,8 +144,6 @@ namespace ValheimVRMod.Scripts {
             }
 
             var bowHand = VRPlayer.bowHandInputSource;
-            var pullingSource =
-                VHVRConfig.OneHandedBow() ? VRPlayer.dominantHandInputSource : VRPlayer.arrowHandInputSource;
 
             // Enable using the bow hand orientation alone for aiming if the bow hand is holding down both the grip and the trigger.
             bowHandAiming =
@@ -152,8 +160,7 @@ namespace ValheimVRMod.Scripts {
                 handlePulling();
             }
 
-            if (VRInputActions.valheim_Use.GetStateUp(pullingSource) ||
-                VRInputActions.valheim_Grab.GetStateUp(pullingSource)) {
+            if (releaseBuffer.Consume(Released(pullingSource))) {
                 releaseString();
             }
 
@@ -174,6 +181,12 @@ namespace ValheimVRMod.Scripts {
             {
                 hideableGlowMeshRenderer.enabled = !pulling;
             }
+        }
+
+        private static bool Released(VRInputSource source)
+        {
+            return VRInputActions.valheim_Use.GetStateUp(source) ||
+                VRInputActions.valheim_Grab.GetStateUp(source);
         }
 
         void FixedUpdate()
