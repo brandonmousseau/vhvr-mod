@@ -495,8 +495,8 @@ static class Program
         Require(openXr.SupportsControllers && !openXr.SupportsOverlay && openXr.Overlay == null, "OpenXR capabilities");
         Require(!openXr.IsControllerConnected(VRInputSource.LeftHand) && !openXr.IsControllerConnected(VRInputSource.RightHand), "no controllers before the OpenXR runtime starts");
         Require(!openXr.GetConnectedTrackers().Any() && openXr.InitializeInput(), "no trackers or separate input system under OpenXR");
-        Require(!openXr.Keyboard.IsAvailable && openXr.Keyboard.Show("") != null, "no system keyboard under OpenXR");
-        Require(new SteamVRKeyboardBackend().IsAvailable, "SteamVR has a system keyboard");
+        Require(openXr.Keyboard.IsAvailable && openXr.Keyboard.IsInGame, "OpenXR has an in-game keyboard");
+        Require(new SteamVRKeyboardBackend().IsAvailable && !new SteamVRKeyboardBackend().IsInGame, "SteamVR has a system keyboard");
 
         // Before the runtime starts, every catalog action resolves to an action that is not bound, pressed, moved,
         // valid or heard from, without touching Unity. Action sets keep their activation.
