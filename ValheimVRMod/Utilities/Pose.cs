@@ -810,6 +810,19 @@ namespace ValheimVRMod.Utilities {
             return -1;
         }
 
+        // Where the eyes are relative to the neck the head turns about, in head space (a common neck model).
+        private static readonly Vector3 EYES_FROM_NECK = new Vector3(0, 0.075f, 0.08f);
+
+        // The horizontal direction the face points in. The forward direction alone shrinks to nothing, and turns
+        // noisy, as the head tilts up or down toward vertical; the head's up direction then points backward or forward
+        // instead. For a head that is only pitched, this weighs the two so that they add up to the same direction.
+        private static Vector3 getHeadFacing(Transform head, Vector3 playerUp)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(head.forward, playerUp);
+            Vector3 up = Vector3.ProjectOnPlane(head.up, playerUp);
+            return (forward * Vector3.Dot(head.up, playerUp) - up * Vector3.Dot(head.forward, playerUp)).normalized;
+        }
+
         private static BackReachLocation getBackReachLocation(Transform handTransform, bool isRightHand)
         {
             Camera vrCam = VRPlayer.vrCam;
@@ -820,12 +833,26 @@ namespace ValheimVRMod.Utilities {
 
             bool trackPelvis = (VHVRConfig.IsHipTrackingEnabled() && VRPlayer.trackedPelvis != null);
 
+            Transform head = vrCam.transform;
+            // The head turns about the neck, which carries the eyes along: looking up moves them back by over 10 cm,
+            // which the hand then had to make up to count as behind the shoulder.
+            Vector3 neck = head.position - head.rotation * EYES_FROM_NECK;
+
             Vector3 playerUp =
                 trackPelvis ?
-                (vrCam.transform.position - VRPlayer.trackedPelvis.position).normalized :
-                vrCam.transform.parent.up;
+                (neck - VRPlayer.trackedPelvis.position).normalized :
+                head.parent.up;
 
-            Vector3 offsetFromHead = handTransform.position - vrCam.transform.position;
+            Vector3 facing =
+                trackPelvis ?
+                Vector3.ProjectOnPlane(VRPlayer.trackedPelvis.forward, playerUp).normalized :
+                getHeadFacing(head, playerUp);
+            Vector3 playerRight = Vector3.Cross(playerUp, facing);
+
+            // Offsets are from where the eyes would be with the head level, so that the reach locations stay where
+            // the shoulders are whichever way the head is turned.
+            Vector3 levelEyes = neck + playerUp * EYES_FROM_NECK.y + facing * EYES_FROM_NECK.z;
+            Vector3 offsetFromHead = handTransform.position - levelEyes;
 
             float verticalOffset = Vector3.Dot(playerUp, offsetFromHead);
 
@@ -835,10 +862,6 @@ namespace ValheimVRMod.Utilities {
             {
                 return BackReachLocation.None;
             }
-
-            Vector3 facing =
-                Vector3.ProjectOnPlane(trackPelvis ? VRPlayer.trackedPelvis.forward : vrCam.transform.forward, playerUp).normalized;
-            Vector3 playerRight = Vector3.Cross(playerUp, facing);
 
             float lateralOffset = Vector3.Dot(offsetFromHead, playerRight);
             float sagittalOffset = Vector3.Dot(offsetFromHead, facing);
