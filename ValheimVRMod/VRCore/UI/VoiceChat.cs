@@ -65,9 +65,30 @@ namespace ValheimVRMod.VRCore.UI
         // Whether a transcription is waiting in the chat input for the player to send it, see ReviewMode.
         private bool isReviewing = false;
         private float reviewTimer = 0;
-        // Whether the transcription being reviewed is to be shouted, which is decided when it is recorded.
-        private bool isReviewShout = false;
+        // Put in front of a transcription that is to be shouted, which is decided when it is recorded. It is the
+        // chat's own shout command, so it can be edited like the rest of the text and is sent the way typed chat is.
+        private const string SHOUT_PREFIX = "/s ";
         private readonly HeadGesture headGesture = new HeadGesture();
+        private static VoiceChat instance;
+        private static readonly HarmonyLib.AccessTools.FieldRef<TMPro.TMP_InputField, bool> shouldActivateNextUpdate =
+            HarmonyLib.AccessTools.FieldRefAccess<TMPro.TMP_InputField, bool>("m_ShouldActivateNextUpdate");
+
+        void Awake()
+        {
+            instance = this;
+        }
+
+        // Ends the review of the transcription without dropping it and returns it, for the chat to open with it
+        // for editing; null if none is being reviewed.
+        public static string TakeReviewText()
+        {
+            if (instance == null || !instance.isReviewing || Chat.instance == null)
+            {
+                return null;
+            }
+            instance.isReviewing = false;
+            return Chat.instance.m_input.text;
+        }
 
         void Update()
         {
@@ -168,9 +189,17 @@ namespace ValheimVRMod.VRCore.UI
             chat.m_hideTimer = 0f;
             chat.m_chatWindow.gameObject.SetActive(true);
             chat.m_input.gameObject.SetActive(true);
-            chat.m_input.text = text;
+            // Sending chat (Terminal.SendInput) asks the input to focus itself on its next LateUpdate, but the input
+            // is hidden before that comes, and the request outlives that. Showing the input again would then focus
+            // it, with no keyboard for it.
+            shouldActivateNextUpdate(chat.m_input) = false;
+            if (UnityEngine.EventSystems.EventSystem.current != null &&
+                UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject == chat.m_input.gameObject)
+            {
+                UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+            }
+            chat.m_input.text = isLastRecordingShout ? SHOUT_PREFIX + text : text;
             isReviewing = true;
-            isReviewShout = isLastRecordingShout;
             reviewTimer = REVIEW_TIMEOUT;
             // Only head movement from when the text shows counts.
             headGesture.Reset();
@@ -226,11 +255,12 @@ namespace ValheimVRMod.VRCore.UI
             }
         }
 
+        // Sends the input the way the chat sends typed text, so that the shout prefix, or any other chat command
+        // typed while editing, works as usual.
         private void ConfirmReview()
         {
-            string text = Chat.instance.m_input.text;
+            Chat.instance.InputText();
             EndReview();
-            Chat.instance.SendText(isReviewShout ? Talker.Type.Shout : Talker.Type.Normal, text);
         }
 
         private void OnReviewTimeout()
@@ -348,6 +378,10 @@ namespace ValheimVRMod.VRCore.UI
 
         void OnDestroy()
         {
+            if (instance == this)
+            {
+                instance = null;
+            }
             if (shoutIndicator != null)
             {
                 Destroy(shoutIndicator.gameObject);
@@ -385,7 +419,8 @@ namespace ValheimVRMod.VRCore.UI
             }
             else if (isReviewing && !hasPending)
             {
-                status = isReviewShout ? SHOUT_REVIEW_MESSAGE : REVIEW_MESSAGE;
+                bool isShout = Chat.instance != null && Chat.instance.m_input.text.StartsWith(SHOUT_PREFIX);
+                status = isShout ? SHOUT_REVIEW_MESSAGE : REVIEW_MESSAGE;
             }
 
             var centerText = MessageHud.instance == null ? null : MessageHud.instance.m_messageCenterText;

@@ -24,12 +24,19 @@ namespace ValheimVRMod.VRCore.UI
         // A nod is a swing down and back up, both by at least this much, in degrees.
         private const float NOD_SWING = 10f;
         private const float NOD_DURATION = 0.8f;
-        // A shake is three swings, as in left, right and left, each by at least this much, in degrees.
-        private const float SHAKE_SWING = 12f;
-        private const float SHAKE_DURATION = 1.2f;
+        // A shake is three swings, as in left, right and left, each by at least as much as a nod's. The first one
+        // starts from looking ahead rather than from the far side, so it only needs half. Dropping a transcription
+        // by mistake costs less than sending one, so a shake may be less strict than a nod.
+        private const float SHAKE_SWING = NOD_SWING;
+        private const float SHAKE_FIRST_SWING = SHAKE_SWING / 2;
+        // Three swings at the pace of a nod's two, plus some slack for a slower, deliberate shake.
+        private const float SHAKE_DURATION = 1.4f;
         // How far the head may turn the other way during a gesture: a nod barely turns sideways, and a shake barely
         // tilts. Looking from one thing to another usually does both.
         private const float MAX_CROSS_RANGE = 10f;
+        // The head tilts somewhat while shaking. This is only measured over the shake itself, not over what the
+        // head did before it.
+        private const float SHAKE_MAX_CROSS_RANGE = 15f;
 
         private readonly List<Sample> samples = new List<Sample>();
 
@@ -82,13 +89,82 @@ namespace ValheimVRMod.VRCore.UI
             }
 
             int shakeStart = FirstSampleSince(now - SHAKE_DURATION);
-            if (Range(shakeStart, s => s.pitch, unwrap: false) < MAX_CROSS_RANGE &&
-                Swings(shakeStart, s => s.yaw, SHAKE_SWING, unwrap: true).Count >= 3)
+            int gestureStart;
+            if (ShakeSwings(shakeStart, out gestureStart) >= 3 &&
+                Range(gestureStart, s => s.pitch, unwrap: false) < SHAKE_MAX_CROSS_RANGE)
             {
                 return Gesture.Shake;
             }
 
             return Gesture.None;
+        }
+
+        // How many yaw swings of a shake there are since start, and from which sample the first of them starts.
+        // Unlike Swings(), the first swing is measured from the far end of where the head was before it, and only
+        // needs SHAKE_FIRST_SWING.
+        private int ShakeSwings(int start, out int gestureStart)
+        {
+            gestureStart = start;
+            if (samples.Count <= start)
+            {
+                return 0;
+            }
+
+            float min = Angle(start, start, s => s.yaw, unwrap: true);
+            float max = min;
+            int minIndex = start;
+            int maxIndex = start;
+            int direction = 0;
+            float extreme = 0;
+            int i = start + 1;
+            for (; i < samples.Count && direction == 0; i++)
+            {
+                float a = Angle(start, i, s => s.yaw, unwrap: true);
+                if (a < min)
+                {
+                    min = a;
+                    minIndex = i;
+                }
+                if (a > max)
+                {
+                    max = a;
+                    maxIndex = i;
+                }
+                if (a - min >= SHAKE_FIRST_SWING)
+                {
+                    direction = 1;
+                    gestureStart = minIndex;
+                    extreme = a;
+                }
+                else if (max - a >= SHAKE_FIRST_SWING)
+                {
+                    direction = -1;
+                    gestureStart = maxIndex;
+                    extreme = a;
+                }
+            }
+            if (direction == 0)
+            {
+                return 0;
+            }
+
+            int count = 1;
+            for (; i < samples.Count; i++)
+            {
+                float a = Angle(start, i, s => s.yaw, unwrap: true);
+                if ((a - extreme) * direction > 0)
+                {
+                    // Still swinging the same way.
+                    extreme = a;
+                }
+                else if (Mathf.Abs(a - extreme) >= SHAKE_SWING)
+                {
+                    direction = -direction;
+                    count++;
+                    extreme = a;
+                }
+            }
+            return count;
         }
 
         private int FirstSampleSince(float time)
