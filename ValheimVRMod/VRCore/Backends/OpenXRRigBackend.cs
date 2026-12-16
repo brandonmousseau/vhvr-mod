@@ -15,7 +15,8 @@ namespace ValheimVRMod.VRCore.Backends
     //
     // The prefab's hand objects get an OpenXRHand, which follows its controller as SteamVR's Hand and
     // SteamVR_Behaviour_Pose did, and an OpenXRLaserPointer in place of SteamVR_LaserPointer. No controller or hand
-    // model is drawn, and there is nothing to vibrate yet. The body tracking and tracked objects track nothing.
+    // model is drawn, and there is nothing to vibrate yet. Body tracking follows the runtime's (see
+    // OpenXRBodyTrackingProvider); tracked objects track nothing.
     public sealed class OpenXRRigBackend : IVRRigBackend
     {
         // Components of the SteamVR plugin that never reach the runtime and that the mod relies on: the fade drawn
@@ -118,7 +119,7 @@ namespace ValheimVRMod.VRCore.Backends
             }
             return wrapped;
         }
-        public VRTrackingProvider AddBodyTracking(GameObject root) => new NullTrackingProvider(root.AddComponent<OpenXRInertTracking>());
+        public VRTrackingProvider AddBodyTracking(GameObject root) => new BodyTrackingView(root.AddComponent<OpenXRBodyTrackingProvider>());
         public VRTrackedObject AddTrackedObject(GameObject root) => new NullTrackedObject(root.AddComponent<OpenXRInertTracking>());
 
         // The VR camera, the SteamVR Player's first hmdTransform, given a TrackedPoseDriver for the head. The prefab
@@ -292,13 +293,14 @@ namespace ValheimVRMod.VRCore.Backends
             public override bool pointerIsActive() => native.pointerIsActive();
         }
 
-        sealed class NullTrackingProvider : VRTrackingProvider
+        sealed class BodyTrackingView : VRTrackingProvider
         {
-            public NullTrackingProvider(Component component) : base(component) { }
-            public override void Initialize(Transform trackingOrigin) { }
-            public override bool IsAvailable => false;
-            public override bool IsJointActive(BodyJoint joint) => false;
-            public override Transform GetJointTransform(BodyJoint joint) => null;
+            readonly OpenXRBodyTrackingProvider provider;
+            public BodyTrackingView(OpenXRBodyTrackingProvider provider) : base(provider) { this.provider = provider; }
+            public override void Initialize(Transform trackingOrigin) => provider.Initialize(trackingOrigin);
+            public override bool IsAvailable => provider.IsAvailable;
+            public override bool IsJointActive(BodyJoint joint) => provider.IsJointActive(joint);
+            public override Transform GetJointTransform(BodyJoint joint) => provider.GetJointTransform(joint);
         }
 
         sealed class NullTrackedObject : VRTrackedObject
@@ -315,6 +317,6 @@ namespace ValheimVRMod.VRCore.Backends
         public Transform hmdTransform;
     }
 
-    // What the body tracking and tracked objects of an OpenXR rig hang on: they track nothing.
+    // What the tracked objects of an OpenXR rig hang on: they track nothing.
     public sealed class OpenXRInertTracking : MonoBehaviour { }
 }

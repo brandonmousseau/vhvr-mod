@@ -103,6 +103,7 @@ namespace ValheimVRMod.VRCore.Backends
                 typeof(KHRSimpleControllerProfile),
                 typeof(VHVR.OpenXR.VhvrActionsFeature),
                 typeof(VHVR.OpenXR.VhvrHandTrackingFeature),
+                typeof(VHVR.OpenXR.VhvrBodyTrackingFeature),
             };
             // Filled in from the feature's attribute when a project is built, and only used to sort and log.
             FieldInfo nameUi = typeof(OpenXRFeature).GetField("nameUi", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -179,6 +180,25 @@ namespace ValheimVRMod.VRCore.Backends
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static bool LocateHandJoints(int hand, float[] orientations, bool[] valid, out int source) =>
             VHVR.OpenXR.VhvrHandTrackingFeature.LocateHand(hand, orientations, valid, out source);
+
+        // The pose of the player's hips from the runtime's body tracking (see VhvrBodyTrackingFeature): position x, y, z
+        // and orientation x, y, z, w, in OpenXR's convention.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool LocateHips(float[] pose) =>
+            VHVR.OpenXR.VhvrBodyTrackingFeature.LocateJoint(VHVR.OpenXR.VhvrBodyTrackingFeature.JointHips, pose);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool BodyTrackerExists() => VHVR.OpenXR.VhvrBodyTrackingFeature.IsAvailable;
+
+        // For the log: how the body was tracked when it was last located.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static string DescribeBodyTracking()
+        {
+            bool? highFidelity = VHVR.OpenXR.VhvrBodyTrackingFeature.IsHighFidelity;
+            return (highFidelity == null ? "unknown fidelity" :
+                highFidelity.Value ? "high fidelity (tracked by the cameras)" : "low fidelity (inferred from head and hands)") +
+                ", confidence " + VHVR.OpenXR.VhvrBodyTrackingFeature.Confidence.ToString("0.00");
+        }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void LogRuntime()

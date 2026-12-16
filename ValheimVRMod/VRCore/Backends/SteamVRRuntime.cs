@@ -65,6 +65,7 @@ namespace ValheimVRMod.VRCore.Backends
         public string RuntimeName => "SteamVR";
         public bool SupportsControllers => true;
         public bool SupportsOverlay => true;
+        public bool SupportsTrackerIndices => true;
 
         public bool StartVR()
         {
