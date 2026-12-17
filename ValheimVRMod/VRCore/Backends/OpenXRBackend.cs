@@ -12,9 +12,10 @@ namespace ValheimVRMod.VRCore.Backends
 {
     // The headset and controllers through the system's OpenXR runtime instead of SteamVR: head tracking, stereo
     // rendering, the hands, laser pointers, and VHVR's actions registered with the runtime, which suggests their
-    // bindings and may let the player rebind them in its own UI (see OpenXRInputBackend). No haptics, body trackers,
-    // finger tracking, overlays or system keyboard, so GetUseOverlayGui() is false whatever the settings say and text
-    // is typed on a keyboard drawn by VHVR (see VirtualKeyboard) or on the physical one.
+    // bindings and may let the player rebind them in its own UI (see OpenXRInputBackend), finger tracking
+    // (VhvrHandTrackingFeature) and Virtual Desktop's hips (VhvrBodyTrackingFeature). No haptics, other body trackers,
+    // overlays or system keyboard, so GetUseOverlayGui() is false whatever the settings say and text is typed on a
+    // keyboard drawn by VHVR (see VirtualKeyboard) or on the physical one.
     //
     // SteamVR must never start under this backend. Nothing here calls into OpenVR, and the SteamVR components of the
     // rig prefab, some of which initialize SteamVR when enabled, are removed before the rig is enabled (see
