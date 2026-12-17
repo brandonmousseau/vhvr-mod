@@ -241,13 +241,14 @@ namespace ValheimVRMod.Patches {
         // Opens the vanilla chat window, the way Chat.Update() does on the "Chat" button. Done directly
         // rather than by emulating that button: Chat.Update() only polls it while nothing else blocks the
         // chat, so an emulated press could sit unconsumed and open the chat at some later, unrelated point.
-        public static void OpenChat(bool useSteamVrKeyboard) {
+        // initialText starts the input with something to edit, such as a voice chat transcription.
+        public static void OpenChat(bool useSteamVrKeyboard, string initialText = "") {
             Chat chat = Chat.instance;
             chat.m_hideTimer = 0f;
             chat.m_chatWindow.gameObject.SetActive(true);
             chat.m_input.gameObject.SetActive(true);
             chat.TryShowTextCommunicationRestrictedSystemPopup();
-            chat.m_input.text = "";
+            chat.m_input.text = initialText ?? "";
             chat.m_input.ActivateInputField();
             if (useSteamVrKeyboard) {
                 // The keyboard types straight into the chat's own input field, so that the two cannot get

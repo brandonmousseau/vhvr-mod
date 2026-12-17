@@ -715,7 +715,10 @@ namespace ValheimVRMod.Scripts
 
             shouldStartChat = true;
             // Holding Use opens the chat for a physical keyboard, without the SteamVR one.
-            InputManager.OpenChat(useSteamVrKeyboard: !VRInputActions.valheim_Use.GetState(VRInputSource.Any));
+            // A voice chat transcription waiting for review is carried over to be edited rather than thrown away.
+            InputManager.OpenChat(
+                useSteamVrKeyboard: !VRInputActions.valheim_Use.GetState(VRInputSource.Any),
+                initialText: VoiceChat.TakeReviewText());
         }
 
         // What Chat.Update() requires before it opens the chat.
